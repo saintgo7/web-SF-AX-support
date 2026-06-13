@@ -203,6 +203,27 @@ async def test_update_question(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
+async def test_update_question_rejects_null_for_not_null_field(db_session: AsyncSession):
+    """NOT NULL 컬럼에 명시적 null을 보내면 DB IntegrityError 대신 ValueError로 막아야 한다."""
+    category_data = QuestionCategoryCreate(name="Null Guard Category", weight=10)
+    category = await QuestionService.create_category(db_session, category_data)
+
+    question_data = QuestionCreate(
+        category_id=category.id,
+        q_type=QuestionType.SHORT,
+        content="Original question",
+        max_score=10,
+    )
+    question = await QuestionService.create_question(db_session, question_data)
+
+    # content는 NOT NULL이므로 명시적 null은 거부되어야 한다.
+    with pytest.raises(ValueError):
+        await QuestionService.update_question(
+            db_session, question.id, QuestionUpdate(content=None)
+        )
+
+
+@pytest.mark.asyncio
 async def test_delete_question(db_session: AsyncSession):
     """Test soft deleting a question."""
     # Create category and question

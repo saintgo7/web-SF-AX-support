@@ -223,7 +223,12 @@ class QuestionService:
             if not category:
                 raise ValueError(f"Category {question_data.category_id} not found")
 
+        # 부분 업데이트: 보낸 필드만 갱신하되, NOT NULL 컬럼에 명시적 null이 들어오면
+        # DB IntegrityError(500) 대신 ValueError로 막는다(nullable 컬럼은 null 허용).
+        columns = Question.__table__.columns
         for field, value in question_data.model_dump(exclude_unset=True).items():
+            if value is None and field in columns and not columns[field].nullable:
+                raise ValueError(f"Field '{field}' cannot be set to null")
             setattr(question, field, value)
 
         await db.commit()
