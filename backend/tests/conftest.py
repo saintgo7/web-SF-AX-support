@@ -1,4 +1,5 @@
 """Pytest configuration and fixtures."""
+import uuid
 import pytest
 from uuid import uuid4
 from typing import AsyncGenerator, Generator
@@ -20,6 +21,42 @@ def _compile_uuid_sqlite(element, compiler, **kw):  # noqa: ANN001
 @compiles(JSONB, "sqlite")
 def _compile_jsonb_sqlite(element, compiler, **kw):  # noqa: ANN001
     return "JSON"
+
+
+# DDL 렌더링만 우회하면 SQLite에서 bind/result 값 변환이 깨진다.
+# 운영 코드는 JWT의 sub(문자열 UUID)를 UUID 컬럼에 직접 바인딩하는데,
+# postgresql UUID 타입의 기본 SQLite 프로세서는 입력이 uuid.UUID 객체라고 가정해
+# 문자열에 .hex를 호출하다 'str' object has no attribute 'hex'로 실패한다.
+# 테스트 다이얼렉트(sqlite)에서만 프로세서를 교체해 문자열/객체 양쪽을 동일한
+# 32자리 hex로 정규화한다. 운영(postgresql) 경로는 원본 그대로 사용한다.
+_orig_uuid_bind_processor = UUID.bind_processor
+_orig_uuid_result_processor = UUID.result_processor
+
+
+def _uuid_bind_processor(self, dialect):  # noqa: ANN001
+    if dialect.name == "sqlite":
+        def process(value):
+            if value is None:
+                return None
+            if not isinstance(value, uuid.UUID):
+                value = uuid.UUID(str(value))
+            return value.hex
+        return process
+    return _orig_uuid_bind_processor(self, dialect)
+
+
+def _uuid_result_processor(self, dialect, coltype):  # noqa: ANN001
+    if dialect.name == "sqlite":
+        def process(value):
+            if value is None:
+                return None
+            return uuid.UUID(value) if self.as_uuid else value
+        return process
+    return _orig_uuid_result_processor(self, dialect, coltype)
+
+
+UUID.bind_processor = _uuid_bind_processor
+UUID.result_processor = _uuid_result_processor
 
 
 from src.app.db.base import Base
