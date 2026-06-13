@@ -73,10 +73,25 @@ class QuestionCreate(QuestionBase):
     pass
 
 
-class QuestionUpdate(QuestionBase):
-    """Question update schema."""
+class QuestionUpdate(BaseModel):
+    """Question update schema (partial update; all fields optional).
 
-    pass
+    update_question 서비스가 model_dump(exclude_unset=True)로 부분 업데이트를
+    수행하므로, 보낸 필드만 갱신할 수 있도록 모든 필드를 선택적으로 정의한다.
+    """
+
+    category_id: UUID | None = None
+    q_type: QuestionType | None = None
+    content: str | None = Field(None, min_length=1)
+    options: dict | None = None
+    correct_answer: dict | None = None
+    scoring_rubric: dict | None = None
+    max_score: int | None = Field(None, gt=0)
+    difficulty: Difficulty | None = None
+    target_specialties: list[Specialty] | None = None
+    explanation: str | None = None
+    display_order: int | None = Field(None, ge=0)
+    is_active: bool | None = None
 
 
 class QuestionInDB(QuestionBase):
