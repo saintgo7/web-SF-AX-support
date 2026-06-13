@@ -4,7 +4,7 @@ from uuid import uuid4
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.models.question import Question, QuestionCategory, QuestionType, Difficulty, Specialty
-from src.app.schemas.question import QuestionCreate, QuestionCategoryCreate, QuestionUpdate
+from src.app.schemas.question import QuestionCreate, QuestionCategoryCreate, QuestionUpdate, QuestionCategoryUpdate
 from src.app.services.question_service import QuestionService
 
 

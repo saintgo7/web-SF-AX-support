@@ -3,8 +3,24 @@ import pytest
 from uuid import uuid4
 from typing import AsyncGenerator, Generator
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
+from sqlalchemy.pool import StaticPool
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 from httpx import AsyncClient, ASGITransport
 from fastapi import FastAPI
+
+
+# PostgreSQL 전용 타입(UUID/JSONB)을 SQLite 테스트에서 컴파일 가능하도록 매핑한다.
+# 운영 모델 정의는 건드리지 않고 테스트 다이얼렉트에서만 렌더링을 대체한다.
+@compiles(UUID, "sqlite")
+def _compile_uuid_sqlite(element, compiler, **kw):  # noqa: ANN001
+    return "CHAR(32)"
+
+
+@compiles(JSONB, "sqlite")
+def _compile_jsonb_sqlite(element, compiler, **kw):  # noqa: ANN001
+    return "JSON"
+
 
 from src.app.db.base import Base
 from src.app.models.user import User, UserRole, UserStatus
@@ -20,7 +36,13 @@ TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 @pytest.fixture
 async def engine():
     """Create test database engine."""
-    engine = create_async_engine(TEST_DATABASE_URL, echo=False)
+    # StaticPool로 단일 커넥션을 공유해야 in-memory SQLite를 시드 세션과 API 요청이 함께 본다.
+    engine = create_async_engine(
+        TEST_DATABASE_URL,
+        echo=False,
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield engine
@@ -98,23 +120,37 @@ def test_expert_id(test_expert: Expert) -> str:
 
 # API Test Fixtures
 @pytest.fixture
-async def async_client() -> AsyncGenerator[AsyncClient, None]:
+async def async_client(engine, db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
     """Create async HTTP client for API testing."""
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
-        yield client
+    # get_db 의존성을 테스트 엔진으로 교체해 API 요청이 운영 PostgreSQL 대신 SQLite를 쓰게 한다.
+    from src.app.db.session import get_db
+
+    async def _override_get_db():
+        async_session = async_sessionmaker(
+            engine, class_=AsyncSession, expire_on_commit=False
+        )
+        async with async_session() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = _override_get_db
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            yield client
+    finally:
+        app.dependency_overrides.pop(get_db, None)
 
 
 @pytest.fixture
 def user_token_headers(test_user: User) -> dict:
     """Create authorization headers for test user."""
-    access_token = create_access_token(data={"sub": str(test_user.id)})
+    access_token = create_access_token(subject=str(test_user.id))
     return {"Authorization": f"Bearer {access_token}"}
 
 
 @pytest.fixture
 def operator_token_headers(test_operator: User) -> dict:
     """Create authorization headers for test operator."""
-    access_token = create_access_token(data={"sub": str(test_operator.id)})
+    access_token = create_access_token(subject=str(test_operator.id))
     return {"Authorization": f"Bearer {access_token}"}
