@@ -469,6 +469,38 @@ async def get_expert_matchings(
     )
 
 
+@router.get("/analytics", response_model=MatchingAnalytics)
+async def get_matching_analytics(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_operator),
+) -> MatchingAnalytics:
+    """Get matching analytics and statistics.
+
+    Returns comprehensive matching performance data including:
+    - Status distribution
+    - Success rate
+    - Average match score
+    - Top matched experts
+
+    Args:
+        db: Database session
+        current_user: Current operator/admin user
+
+    Returns:
+        Matching analytics data
+    """
+    analytics = await MatchingService.get_matching_analytics(db)
+
+    return MatchingAnalytics(
+        status_distribution=analytics["status_distribution"],
+        success_rate=analytics["success_rate"],
+        average_match_score=analytics["average_match_score"],
+        total_active_matchings=analytics["total_active_matchings"],
+        total_completed=analytics["total_completed"],
+        top_matched_experts=analytics["top_matched_experts"],
+    )
+
+
 @router.get("/{matching_id}", response_model=MatchingSchema)
 async def get_matching(
     matching_id: UUID,
@@ -805,36 +837,4 @@ async def check_compatibility(
         recommendation_text=result["recommendation_text"],
         reasons=result["reasons"],
         details=result["details"],
-    )
-
-
-@router.get("/analytics", response_model=MatchingAnalytics)
-async def get_matching_analytics(
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_operator),
-) -> MatchingAnalytics:
-    """Get matching analytics and statistics.
-
-    Returns comprehensive matching performance data including:
-    - Status distribution
-    - Success rate
-    - Average match score
-    - Top matched experts
-
-    Args:
-        db: Database session
-        current_user: Current operator/admin user
-
-    Returns:
-        Matching analytics data
-    """
-    analytics = await MatchingService.get_matching_analytics(db)
-
-    return MatchingAnalytics(
-        status_distribution=analytics["status_distribution"],
-        success_rate=analytics["success_rate"],
-        average_match_score=analytics["average_match_score"],
-        total_active_matchings=analytics["total_active_matchings"],
-        total_completed=analytics["total_completed"],
-        top_matched_experts=analytics["top_matched_experts"],
     )
