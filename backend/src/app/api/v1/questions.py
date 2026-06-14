@@ -13,8 +13,9 @@ from src.app.schemas.question import (
     QuestionCreate,
     QuestionUpdate,
     Question as QuestionSchema,
+    QuestionPublic,
+    QuestionPublicListResponse,
     QuestionQuery,
-    QuestionListResponse,
 )
 from src.app.services.question_service import QuestionService
 
@@ -179,7 +180,7 @@ async def create_question(
         )
 
 
-@router.get("", response_model=QuestionListResponse)
+@router.get("", response_model=QuestionPublicListResponse)
 async def list_questions(
     skip: int = Query(0, ge=0, description="Number of records to skip"),
     limit: int = Query(100, ge=1, le=100, description="Maximum number of records to return"),
@@ -213,10 +214,15 @@ async def list_questions(
         active_only=active_only,
     )
 
-    return QuestionListResponse(items=questions, total=total, skip=skip, limit=limit)
+    return QuestionPublicListResponse(
+        items=[QuestionPublic.model_validate(q) for q in questions],
+        total=total,
+        skip=skip,
+        limit=limit,
+    )
 
 
-@router.get("/{question_id}", response_model=QuestionSchema)
+@router.get("/{question_id}", response_model=QuestionPublic)
 async def get_question(
     question_id: UUID,
     db: AsyncSession = Depends(get_db),
@@ -302,7 +308,7 @@ async def delete_question(
         )
 
 
-@router.get("/by-specialties/{specialties}", response_model=list[QuestionSchema])
+@router.get("/by-specialties/{specialties}", response_model=list[QuestionPublic])
 async def get_questions_by_specialties(
     specialties: str,  # Comma-separated list
     db: AsyncSession = Depends(get_db),

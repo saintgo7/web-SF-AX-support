@@ -113,6 +113,37 @@ class Question(QuestionInDB):
     pass
 
 
+class QuestionPublic(BaseModel):
+    """응시자/일반 조회용 문항 스키마. 정답·채점기준·해설을 노출하지 않는다."""
+
+    id: UUID
+    category_id: UUID
+    q_type: QuestionType
+    content: str
+    options: dict | None = None
+    max_score: int
+    difficulty: Difficulty
+    target_specialties: list[Specialty] | None = None
+    display_order: int
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        """Pydantic config."""
+
+        from_attributes = True
+
+
+class QuestionPublicListResponse(BaseModel):
+    """정답이 제거된 문항 목록 응답."""
+
+    items: list[QuestionPublic]
+    total: int
+    skip: int
+    limit: int
+
+
 # Query schemas
 class QuestionQuery(BaseModel):
     """Question query schema for filtering."""

@@ -34,6 +34,30 @@ from src.app.services.grading_service import GradingService
 router = APIRouter(prefix="/evaluation", tags=["Evaluation"])
 
 
+async def _verify_expert_ownership(
+    db: AsyncSession, expert_id: UUID, current_user: User
+) -> None:
+    """응시자가 본인 전문가 프로필에 대해서만 답안을 쓰도록 검증한다.
+
+    운영자/관리자는 예외(데이터 보정·시드 목적). 그 외 사용자는 expert_id가
+    본인 소유가 아니면 403을 반환한다.
+    """
+    from src.app.models.expert import Expert
+    from src.app.models.user import UserRole
+
+    if current_user.role in (UserRole.OPERATOR, UserRole.ADMIN):
+        return
+
+    result = await db.execute(select(Expert).where(Expert.id == expert_id))
+    expert = result.scalar_one_or_none()
+
+    if not expert or expert.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only submit answers for your own expert profile",
+        )
+
+
 # Answer management endpoints
 @router.post("/answers", response_model=AnswerSchema, status_code=status.HTTP_201_CREATED)
 async def create_answer(
@@ -51,6 +75,7 @@ async def create_answer(
     Returns:
         Created or updated answer
     """
+    await _verify_expert_ownership(db, answer_data.expert_id, current_user)
     try:
         return await GradingService.submit_answer(
             db=db,
@@ -90,6 +115,7 @@ async def submit_answers(
 
     try:
         for answer_data in submit_data.answers:
+            await _verify_expert_ownership(db, answer_data.expert_id, current_user)
             answer = await GradingService.submit_answer(
                 db=db,
                 expert_id=answer_data.expert_id,
@@ -182,6 +208,8 @@ async def update_answer(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Answer {answer_id} not found",
         )
+
+    await _verify_expert_ownership(db, answer.expert_id, current_user)
 
     if answer.status != AnswerStatus.DRAFT:
         raise HTTPException(

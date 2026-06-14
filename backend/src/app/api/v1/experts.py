@@ -168,6 +168,18 @@ async def create_expert(
     Raises:
         HTTPException: If expert profile already exists
     """
+    from src.app.models.user import UserRole
+
+    # 본인 외 user_id로 전문가 프로필을 생성하지 못하도록 막는다(운영자/관리자는 예외).
+    if (
+        expert_data.user_id != current_user.id
+        and current_user.role not in (UserRole.OPERATOR, UserRole.ADMIN)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only create an expert profile for your own account",
+        )
+
     # Check if expert profile already exists
     result = await db.execute(select(Expert).where(Expert.user_id == expert_data.user_id))
     existing_expert = result.scalar_one_or_none()
