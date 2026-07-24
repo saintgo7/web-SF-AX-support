@@ -1,5 +1,0 @@
-# graphify 산출물 중 대용량/캐시/백업은 추적에서 제외하고 보고서와 그래프 JSON만 커밋한다
-graph.html
-cache/
-2026-*/
-.graphify_semantic_marker
